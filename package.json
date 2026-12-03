@@ -1,0 +1,19 @@
+{
+  "name": "careequip-o2o",
+  "version": "1.0.0",
+  "description": "CareEquip O2O - home-care medical equipment rental e-commerce website (BIB3214 project)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "reset": "node seed.js --reset"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "qrcode": "^1.5.4"
+  }
+}

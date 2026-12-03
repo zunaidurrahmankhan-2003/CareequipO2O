@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help &amp; return policy – CareEquip O2O</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page">
+  <div class="container">
+    <h1 class="page-title">Help &amp; return policy</h1>
+    <p class="page-sub">Questions about an order, a device or a return? We are here to help.</p>
+
+    <!-- ===== CONTACT ===== -->
+    <section class="help-hero" id="contact">
+      <div class="call-card">
+        <h2>📞 Customer care helpline</h2>
+        <a class="big-number" id="callNumber" href="#"></a>
+        <p id="callHours"></p>
+        <p>Email: <a id="callEmail" href="#"></a></p>
+        <p style="margin-top:12px">Please keep your order number (for example <b>#CE-1004</b>) ready so we can help you faster.</p>
+      </div>
+      <div class="emergency">
+        <h3>🚑 Medical emergency?</h3>
+        <p style="margin:0 0 10px">CareEquip rents equipment. We cannot give medical advice. If the patient is in danger, call <b>999</b> or go to the nearest hospital straight away.</p>
+        <p style="margin:0">Need equipment urgently? Choose <b>urgent dispatch</b> at checkout, or call the helpline.</p>
+      </div>
+    </section>
+
+    <!-- ===== RETURN POLICY ===== -->
+    <section id="returns">
+      <h2>Return &amp; refund policy</h2>
+      <div class="policy-grid">
+        <div class="card policy-item"><span class="p-icon">🛑</span><h3>Cancel before dispatch</h3><p>You can cancel any order that has not left the hub. Cancel it from <b>My Orders</b>. Your deposit hold is released straight away and your rental fee is refunded to your wallet.</p></div>
+        <div class="card policy-item"><span class="p-icon">🧼</span><h3>Unclean, faulty or wrong item</h3><p>If the QR passport does not match, the device looks unclean, or it does not work, do not use it. Call the helpline within <b>2 hours of delivery</b>. We replace it free of charge or refund the rental fee in full, and the courier collects the device.</p></div>
+        <div class="card policy-item"><span class="p-icon">🚚</span><h3>Returning equipment</h3><p>When the rental ends, our courier collects the equipment from your address. Call the helpline to book a pickup time. You never have to travel to a hub.</p></div>
+        <div class="card policy-item"><span class="p-icon">⏪</span><h3>Early return</h3><p>If you no longer need the equipment, return it early and we refund the rental fee for the unused full days (the delivery fee is not refunded).</p></div>
+        <div class="card policy-item"><span class="p-icon">⏰</span><h3>Late return &amp; extensions</h3><p>Keeping equipment past the due date is charged at the normal daily rate for each extra day. To avoid this, call the helpline before the due date and we will extend your rental.</p></div>
+        <div class="card policy-item"><span class="p-icon">🔧</span><h3>Damage or loss</h3><p>The courier and a technician inspect the equipment at pickup. Normal wear is free. The cost of repair or replacement for damage or loss is taken from your security deposit.</p></div>
+      </div>
+
+      <div class="card card-pad" style="margin-bottom:36px">
+        <h3>🔒 How your deposit works</h3>
+        <ol style="margin:0;padding-left:20px;color:var(--muted)">
+          <li style="margin-bottom:6px">At checkout your deposit is only <b>held</b> on your bKash, Nagad or card. It is not charged.</li>
+          <li style="margin-bottom:6px">After pickup and inspection we <b>release the hold</b>, usually within 24 hours.</li>
+          <li>Only if the equipment is damaged or lost do we <b>claim</b> part or all of the hold.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ===== FAQ ===== -->
+    <section id="faq" class="faq">
+      <h2>Frequently asked questions</h2>
+      <details><summary>How fast can I get equipment?</summary><p>Choose <b>urgent dispatch</b> at checkout and a courier leaves the nearest hub straight away. Our target is 45 minutes. Otherwise pick a delivery slot that suits you.</p></details>
+      <details><summary>How do I know the equipment is clean?</summary><p>Every device has a <b>QR sterilization passport</b> showing when and how it was cleaned and by whom. Scan the QR on the device or enter its code on the <a href="verify.html">Verify Passport</a> page. A device without a valid passport cannot be rented.</p></details>
+      <details><summary>Is it safe to pay online?</summary><p>You pay with bKash, Nagad or SSLCommerz. The security deposit is never taken as cash. It is only a hold on your wallet.</p></details>
+      <details><summary>Can I rent more than one item?</summary><p>Yes. Add as many items as you need to the cart and check out once. They are delivered together.</p></details>
+      <details><summary>Can I change my delivery address or time?</summary><p>Before dispatch, call the helpline and quote your order number. We will update it for you.</p></details>
+      <details><summary>Someone else is collecting the equipment. Is that okay?</summary><p>Yes. Tell the helpline the name and phone number of the person, and the courier will hand it over to them.</p></details>
+      <details><summary>How do I leave a review?</summary><p>Open the equipment page and fill in the review form at the bottom. You can rate the device and its hygiene separately.</p></details>
+    </section>
+
+    <p class="muted" style="margin-top:30px;font-size:.9rem">This policy is part of the BIB3214 project prototype.</p>
+  </div>
+</main>
+
+<script src="js/app.js"></script>
+<script>
+  renderLayout('help');
+  // The number, email and hours come from the SITE settings at the top of js/app.js
+  const call = $('#callNumber'); call.textContent = SITE.helplineText; call.href = 'tel:' + SITE.helplineTel;
+  $('#callHours').textContent = SITE.hours;
+  const mail = $('#callEmail'); mail.textContent = SITE.email; mail.href = 'mailto:' + SITE.email;
+  // open the FAQ item that matches the link, if any
+  if (location.hash) { const t = document.querySelector(location.hash); if (t) t.scrollIntoView(); }
+</script>
+</body>
+</html>

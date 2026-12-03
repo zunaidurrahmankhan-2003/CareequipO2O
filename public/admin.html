@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin dashboard – CareEquip O2O</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page">
+  <div class="container">
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-sub" id="who"></p>
+    <div class="admin-layout">
+      <nav class="card admin-nav" id="tabs" aria-label="Dashboard sections"></nav>
+      <section id="panel" aria-live="polite"><p class="muted">Loading…</p></section>
+    </div>
+  </div>
+</main>
+
+<div id="modalRoot"></div>
+
+<script src="js/app.js"></script>
+<script>
+  renderLayout('admin');
+  const me = getUser();
+  let cats = [], hubs = [];
+  const ALL_TABS = [['overview', '📊 Overview', ['admin']], ['products', '📦 Products & images', ['admin']], ['orders', '🧾 Orders & deposits', ['admin']],
+                    ['sterilization', '🧼 Sterilization log', ['admin', 'technician']], ['categories', '🗂️ Category pictures', ['admin']], ['users', '👥 Users', ['admin']]];
+  let tab = null;
+
+  async function start() {
+    try {
+      $('#who').textContent = `Signed in as ${me.name} (${me.role})`;
+      [cats, hubs] = await Promise.all([api('/categories'), api('/hubs')]);
+      const allowed = ALL_TABS.filter((t) => t[2].includes(me.role));
+      $('#tabs').innerHTML = allowed.map((t) => `<button data-tab="${t[0]}">${t[1]}</button>`).join('');
+      $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
+      show(location.hash.slice(1) && allowed.find((t) => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : allowed[0][0]);
+    } catch (err) {
+      if (err.status === 401) { requireLogin(['admin', 'technician']); return; }
+      showError(panel, err.message);
+    }
+  }
+
+  async function show(name) {
+    tab = name;
+    location.hash = name;
+    $$('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+    panel.innerHTML = '<p class="muted">Loading…</p>';
+    try {
+      await ({ overview, products, orders, sterilization, categories, users }[name])();
+    } catch (err) {
+      if (err.status === 401) { requireLogin(['admin', 'technician']); return; }
+      showError(panel, err.message);
+    }
+  }
+  const panel = $('#panel');
+  const fail = (e) => toast(e.message, 'err');
+
+  /* ================= OVERVIEW ================= */
+  async function overview() {
+    const s = await api('/admin/stats');
+    const max = Math.max(1, ...Object.values(s.byStatus));
+    panel.innerHTML = `
+    <div class="kpis">
+      <div class="card kpi"><b>${money(s.revenue)}</b><span>Rental revenue</span></div>
+      <div class="card kpi"><b>${s.orders}</b><span>Total orders</span></div>
+      <div class="card kpi"><b>${s.activeRentals}</b><span>Active rentals</span></div>
+      <div class="card kpi"><b>${money(s.depositsHeld)}</b><span>Deposits in escrow</span></div>
+      <div class="card kpi"><b>${s.customers}</b><span>Customers</span></div>
+    </div>
+    <div class="row2">
+      <div class="card card-pad"><h3>Orders by status</h3>
+        ${['placed', 'dispatched', 'delivered', 'returned', 'cancelled'].map((k) => `<div class="bar-row"><span>${k}</span><div class="bar"><i style="width:${((s.byStatus[k] || 0) / max) * 100}%"></i></div><b>${s.byStatus[k] || 0}</b></div>`).join('')}
+      </div>
+      <div class="card card-pad"><h3>Most rented</h3>
+        ${s.topItems.length ? s.topItems.map((t) => `<div class="bar-row" style="grid-template-columns:1fr 40px"><span>${esc(t.title)}</span><b>${t.rentals}</b></div>`).join('') : '<p class="muted">No rentals yet.</p>'}
+      </div>
+      <div class="card card-pad"><h3>⚠️ Low stock (1 or fewer)</h3>
+        ${s.lowStock.length ? s.lowStock.map((t) => `<p style="margin:4px 0">${esc(t.title)} <span class="badge ${t.stock ? 'warn' : 'bad'}">${t.stock} left</span></p>`).join('') : '<p class="muted">All items are well stocked.</p>'}
+      </div>
+      <div class="card card-pad"><h3>🧽 Needs sterilization</h3>
+        ${s.needSterilization.length ? s.needSterilization.map((t) => `<p style="margin:4px 0">${esc(t.title)}</p>`).join('') + '<button class="btn btn-sm" style="margin-top:8px" onclick="show(\'sterilization\')">Log a cleaning</button>' : '<p class="muted">Every item has a valid passport.</p>'}
+      </div>
+    </div>`;
+  }
+
+  /* ================= PRODUCTS (add / edit / delete / change picture) ================= */
+  let productList = [];
+  async function products() {
+    productList = await api('/admin/equipment');
+    panel.innerHTML = `
+    <div class="order-top"><h2 style="margin:0">Products &amp; images</h2><button class="btn" id="addProd">＋ Add product</button></div>
+    <p class="muted">Tip: press the <b>📷</b> button on any picture to change its photo (upload a file or paste an image link).</p>
+    <div class="card"><div class="table-wrap"><table>
+      <thead><tr><th>Photo</th><th>Product</th><th>Category / Hub</th><th>Rate</th><th>Deposit</th><th>Stock</th><th>Passport</th><th></th></tr></thead>
+      <tbody>${productList.map((p) => `
+        <tr>
+          <td><span class="thumb-wrap"><img class="thumb" id="img-${p.id}" src="${esc(p.image)}" alt=""><button class="cam-btn" data-cam="${p.id}" aria-label="Change photo of ${esc(p.title)}" title="Change photo">📷</button></span></td>
+          <td><b>${esc(p.title)}</b>${p.active ? '' : ' <span class="badge bad">hidden</span>'}<br><small class="muted">${esc(p.serial_no || '')}</small></td>
+          <td>${esc(p.category_name)}<br><small class="muted">${esc(p.hub_name)}</small></td>
+          <td>${money(p.daily_rate)}</td><td>${money(p.deposit_amount)}</td>
+          <td><span class="badge ${p.stock > 1 ? 'ok' : p.stock === 1 ? 'warn' : 'bad'}">${p.stock}</span></td>
+          <td>${p.sterilized ? '<span class="badge ok">valid</span>' : '<span class="badge warn">pending</span>'}</td>
+          <td><div class="row-actions"><button class="btn btn-sm btn-outline" data-edit="${p.id}">Edit</button><button class="btn btn-sm btn-ghost" data-del="${p.id}">Delete</button></div></td>
+        </tr>`).join('')}
+      </tbody></table></div></div>`;
+    $('#addProd').onclick = () => productModal(null);
+  }
+
+  // Product add/edit pop-up form (includes the IMAGE UPLOAD field)
+  function productModal(p) {
+    const v = p || { title: '', description: '', serial_no: '', daily_rate: '', deposit_amount: '', stock: 1, category_id: cats[0]?.id || '', hub_id: hubs[0]?.id || '', image: '/uploads/placeholder.svg', active: 1 };
+    $('#modalRoot').innerHTML = `
+    <div class="modal-back" id="mb"><div class="modal" role="dialog" aria-modal="true" aria-label="Product form">
+      <div class="modal-head"><h3>${p ? 'Edit product' : 'Add product'}</h3><button class="x-btn" id="mClose" aria-label="Close">✕</button></div>
+      <div id="mMsg"></div>
+      <form id="pForm" novalidate>
+        <div class="field"><label>Product photo</label>
+          <img class="img-preview" id="preview" src="${esc(v.image)}" alt="Preview">
+          <input type="file" id="pImage" accept="image/png,image/jpeg,image/webp,image/gif"><small>JPG, PNG, WEBP or GIF · max 3 MB · leave empty to keep the current photo</small>
+          <div class="or-line">— or —</div>
+          <input id="pUrl" type="url" placeholder="Paste an image link, e.g. https://example.com/photo.jpg" aria-label="Image link"><small>Right-click a picture on any website → “Copy image address”. We keep a copy on this computer.</small></div>
+        <div class="field"><label for="pTitle">Title</label><input id="pTitle" value="${esc(v.title)}" required></div>
+        <div class="field"><label for="pDesc">Description</label><textarea id="pDesc">${esc(v.description || '')}</textarea></div>
+        <div class="row2">
+          <div class="field"><label for="pCat">Category</label><select id="pCat">${cats.map((c) => `<option value="${c.id}" ${c.id === v.category_id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+          <div class="field"><label for="pHub">Hub</label><select id="pHub">${hubs.map((h) => `<option value="${h.id}" ${h.id === v.hub_id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="pRate">Daily rate (৳)</label><input id="pRate" type="number" min="1" value="${v.daily_rate}"></div>
+          <div class="field"><label for="pDep">Deposit (৳)</label><input id="pDep" type="number" min="0" value="${v.deposit_amount}"></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="pStock">Stock (units)</label><input id="pStock" type="number" min="0" value="${v.stock}"></div>
+          <div class="field"><label for="pSerial">Serial number</label><input id="pSerial" value="${esc(v.serial_no || '')}"></div>
+        </div>
+        <div class="check-row"><input type="checkbox" id="pActive" ${v.active ? 'checked' : ''}><label for="pActive">Visible to customers</label></div>
+        <div style="display:flex;gap:10px;margin-top:18px"><button class="btn" type="submit">${p ? 'Save changes' : 'Add product'}</button><button class="btn btn-ghost" type="button" id="mCancel">Cancel</button></div>
+      </form></div></div>`;
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const close = () => { document.removeEventListener('keydown', onKey); $('#modalRoot').innerHTML = ''; };
+    document.addEventListener('keydown', onKey);
+    $('#mClose').onclick = close; $('#mCancel').onclick = close;
+    $('#mb').addEventListener('click', (e) => { if (e.target.id === 'mb') close(); });
+    // live preview of the chosen picture
+    $('#pImage').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) $('#preview').src = URL.createObjectURL(f); });
+    $('#pUrl').addEventListener('change', (e) => { const u = e.target.value.trim(); if (u) $('#preview').src = u; });   // quick look at the linked picture
+    $('#pForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData();                      // FormData carries both text fields and the image file
+      fd.append('title', $('#pTitle').value); fd.append('description', $('#pDesc').value);
+      fd.append('category_id', $('#pCat').value); fd.append('hub_id', $('#pHub').value);
+      fd.append('daily_rate', $('#pRate').value); fd.append('deposit_amount', $('#pDep').value);
+      fd.append('stock', $('#pStock').value); fd.append('serial_no', $('#pSerial').value);
+      fd.append('active', $('#pActive').checked ? '1' : '0');
+      if ($('#pImage').files[0]) fd.append('image', $('#pImage').files[0]);          // an uploaded file wins ...
+      else if ($('#pUrl').value.trim()) fd.append('image_url', $('#pUrl').value.trim());  // ... otherwise use the pasted link
+      const saveBtn = $('#pForm button[type=submit]'); saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+      try {
+        await api(p ? '/admin/equipment/' + p.id : '/admin/equipment', { method: p ? 'PUT' : 'POST', form: fd });
+        close(); toast(p ? 'Product updated' : 'Product added', 'ok'); products();
+      } catch (err) { showError($('#mMsg'), err.message); saveBtn.disabled = false; saveBtn.textContent = p ? 'Save changes' : 'Add product'; }
+    });
+  }
+
+  /* ================= CHANGE PHOTO pop-up (product or category): upload a file OR paste a link ================= */
+  function photoModal(kind, id) {
+    const item = kind === 'product' ? productList.find((x) => x.id === +id) : cats.find((x) => x.id === +id);
+    if (!item) return;
+    const name = kind === 'product' ? item.title : item.name;
+    $('#modalRoot').innerHTML = `
+    <div class="modal-back" id="mb"><div class="modal" role="dialog" aria-modal="true" aria-label="Change photo">
+      <div class="modal-head"><h3>Change photo</h3><button class="x-btn" id="mClose" aria-label="Close">✕</button></div>
+      <p class="muted" style="margin-top:-6px">${esc(name)}</p>
+      <div id="mMsg"></div>
+      <form id="phForm" novalidate>
+        <img class="img-preview ${item.image ? '' : 'hidden'}" id="preview" src="${esc(item.image || '')}" alt="Current photo">
+        <div class="field"><label for="phFile">Upload a picture from this computer</label><input type="file" id="phFile" accept="image/png,image/jpeg,image/webp,image/gif"><small>JPG, PNG, WEBP or GIF · max 3 MB</small></div>
+        <div class="or-line">— or —</div>
+        <div class="field"><label for="phUrl">Paste an image link</label><input id="phUrl" type="url" placeholder="https://example.com/photo.jpg"><small>Right-click a picture on any website → “Copy image address”, then paste it here. We keep a copy on this computer.</small></div>
+        <div style="display:flex;gap:10px;margin-top:6px"><button class="btn" type="submit" id="phSave">Save photo</button><button class="btn btn-ghost" type="button" id="mCancel">Cancel</button></div>
+      </form></div></div>`;
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const close = () => { document.removeEventListener('keydown', onKey); $('#modalRoot').innerHTML = ''; };
+    document.addEventListener('keydown', onKey);
+    $('#mClose').onclick = close; $('#mCancel').onclick = close;
+    $('#mb').addEventListener('click', (e) => { if (e.target.id === 'mb') close(); });
+    $('#phFile').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) { $('#preview').src = URL.createObjectURL(f); $('#preview').classList.remove('hidden'); } });
+    $('#phUrl').addEventListener('change', (e) => { const u = e.target.value.trim(); if (u) { $('#preview').src = u; $('#preview').classList.remove('hidden'); } });
+    $('#phForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const file = $('#phFile').files[0], link = $('#phUrl').value.trim();
+      if (!file && !link) return showError($('#mMsg'), 'Choose a picture file, or paste an image link.');
+      const path = (kind === 'product' ? '/admin/equipment/' : '/admin/categories/') + id + '/image';
+      const btn = $('#phSave'); btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        if (file) { const fd = new FormData(); fd.append('image', file); await api(path, { method: 'PUT', form: fd }); }
+        else await api(path, { method: 'PUT', body: { image_url: link } });   // the server downloads the linked picture
+        close(); toast('Photo updated', 'ok'); kind === 'product' ? products() : categories();
+      } catch (err) { showError($('#mMsg'), err.message); btn.disabled = false; btn.textContent = 'Save photo'; }
+    });
+  }
+
+  /* ================= ORDERS + ESCROW ================= */
+  async function orders() {
+    const list = await api('/admin/orders');
+    const next = { placed: [['dispatched', '🚚 Dispatch'], ['cancelled', 'Cancel']], dispatched: [['delivered', '✅ Mark delivered']], delivered: [['returned', '↩ Mark returned']] };
+    panel.innerHTML = `
+    <h2>Orders &amp; deposit escrow</h2>
+    <p class="muted">Press <b>Dispatch</b> and the customer’s tracking page starts moving the courier live.</p>
+    <div class="card"><div class="table-wrap"><table>
+      <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Paid</th><th>Deposit</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>${list.map((o) => `
+        <tr>
+          <td><b>#${orderNo(o.id)}</b><br><small class="muted">${fmtDateTime(o.created_at)}${o.urgent ? '<br>⚡ urgent' : ''}</small></td>
+          <td>${esc(o.customer_name)}<br><small class="muted">${esc(o.contact_phone || o.customer_phone || o.customer_email)}</small></td>
+          <td>${o.items.map((i) => `${esc(i.title)} ×${i.qty}`).join('<br>')}</td>
+          <td>${money(o.payment.rental_fee_paid)}<br><small class="muted">${esc(o.payment.gateway)}</small></td>
+          <td>${money(o.payment.deposit_preauth_hold)}<br><span class="badge ${o.payment.escrow_status === 'held' ? 'warn' : o.payment.escrow_status === 'released' ? 'ok' : 'bad'}">${o.payment.escrow_status}</span></td>
+          <td><span class="status-pill st-${o.status}">${o.status}</span></td>
+          <td><div class="row-actions">
+            ${(next[o.status] || []).map((n) => `<button class="btn btn-sm ${n[0] === 'cancelled' ? 'btn-ghost' : ''}" data-status="${o.id}:${n[0]}">${n[1]}</button>`).join('')}
+            ${o.status === 'returned' && o.payment.escrow_status === 'held' ? `<button class="btn btn-sm" data-dep="${o.id}:release">Release deposit</button><button class="btn btn-sm btn-danger" data-dep="${o.id}:claim">Claim (damage)</button>` : ''}
+            <a class="btn btn-sm btn-outline" href="order.html?id=${o.id}">View</a>
+          </div></td>
+        </tr>`).join('')}
+      </tbody></table></div></div>`;
+  }
+
+  /* ================= STERILIZATION LOG (creates QR passports) ================= */
+  async function sterilization() {
+    const [logs, eq] = await Promise.all([api('/admin/sterilization'), api('/admin/equipment')]);
+    panel.innerHTML = `
+    <h2>Sterilization log</h2>
+    <div class="card card-pad" style="margin-bottom:22px"><h3>Log a cleaning &amp; issue a QR passport</h3>
+      <div id="sMsg"></div>
+      <form id="sForm" class="row2" novalidate>
+        <div class="field"><label for="sEq">Equipment cleaned</label><select id="sEq">${eq.map((p) => `<option value="${p.id}">${esc(p.title)}${p.sterilized ? '' : '  (pending)'}</option>`).join('')}</select></div>
+        <div class="field"><label for="sAgent">Chemical agent / method</label><input id="sAgent" placeholder="e.g. 70% isopropyl alcohol + UV-C" required></div>
+        <div class="field"><label for="sDays">Passport valid for (days)</label><input id="sDays" type="number" min="1" max="90" value="30"></div>
+        <div class="field" style="align-self:end"><button class="btn" type="submit">Issue QR passport</button></div>
+      </form></div>
+    <div class="card"><div class="table-wrap"><table>
+      <thead><tr><th>Passport</th><th>Equipment</th><th>Cleaned</th><th>Expires</th><th>Method</th><th>Technician</th><th>Status</th></tr></thead>
+      <tbody>${logs.map((l) => `<tr><td><a href="verify.html?code=${esc(l.qr_passport_hash)}" target="_blank">${esc(l.qr_passport_hash)}</a></td><td>${esc(l.title)}</td><td>${fmtDate(l.sterilized_at)}</td><td>${fmtDate(l.expiry_date)}</td><td>${esc(l.chemical_agent)}</td><td>${esc(l.tech_name || '')}</td><td><span class="badge ${l.valid ? 'ok' : 'bad'}">${l.valid ? 'valid' : 'expired'}</span></td></tr>`).join('')}</tbody></table></div></div>`;
+    $('#sForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('#sForm button[type=submit]');
+      btn.disabled = true; btn.textContent = 'Issuing…';
+      try {
+        const r = await api('/admin/sterilization', { method: 'POST', body: { equipment_id: $('#sEq').value, chemical_agent: $('#sAgent').value, valid_days: $('#sDays').value } });
+        toast('Passport ' + r.code + ' issued', 'ok'); sterilization();
+      } catch (err) { showError($('#sMsg'), err.message); btn.disabled = false; btn.textContent = 'Issue QR passport'; }
+    });
+  }
+
+  /* ================= CATEGORY PICTURES ================= */
+  async function categories() {
+    cats = await api('/categories');
+    panel.innerHTML = `
+    <h2>Category pictures</h2>
+    <p class="muted">These appear on the landing page. Upload a photo, or remove it to go back to the default icon.</p>
+    <div class="cat-admin">${cats.map((c) => `
+      <div class="card"><div class="cat-icon">${c.image ? `<img src="${esc(c.image)}" alt="">` : esc(c.icon)}</div>
+        <b>${esc(c.name)}</b><div class="row-actions" style="justify-content:center;margin-top:10px">
+          <button class="btn btn-sm" data-catimg="${c.id}">📷 ${c.image ? 'Change' : 'Upload'}</button>
+          ${c.image ? `<button class="btn btn-sm btn-ghost" data-catrm="${c.id}">Remove</button>` : ''}</div></div>`).join('')}</div>`;
+  }
+
+  /* ================= USERS ================= */
+  async function users() {
+    const list = await api('/admin/users');
+    panel.innerHTML = `<h2>Users</h2><div class="card"><div class="table-wrap"><table>
+      <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Orders</th><th>Joined</th></tr></thead>
+      <tbody>${list.map((u) => `<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td>${esc(u.phone || '')}</td><td><span class="badge ${u.role === 'admin' ? 'bad' : u.role === 'technician' ? 'info' : ''}">${u.role}</span></td><td>${u.order_count}</td><td>${fmtDate(u.created_at)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }
+
+  /* ================= ONE CLICK HANDLER for every table button (event delegation) ================= */
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    try {
+      if (t.dataset.edit) productModal(productList.find((p) => p.id === +t.dataset.edit));
+      else if (t.dataset.del) {
+        if (!confirm('Delete this product? (Products with past orders are hidden instead.)')) return;
+        const r = await api('/admin/equipment/' + t.dataset.del, { method: 'DELETE' });
+        toast(r.deactivated ? 'Product hidden (it has order history)' : 'Product deleted', 'ok'); products();
+      }
+      else if (t.dataset.cam) photoModal('product', t.dataset.cam);
+      else if (t.dataset.catimg) photoModal('category', t.dataset.catimg);
+      else if (t.dataset.catrm) { await api('/admin/categories/' + t.dataset.catrm + '/image', { method: 'DELETE' }); toast('Picture removed', 'ok'); categories(); }
+      else if (t.dataset.status) {
+        const [id, status] = t.dataset.status.split(':');
+        await api('/admin/orders/' + id + '/status', { method: 'PUT', body: { status } });
+        toast('Order updated: ' + status, 'ok'); orders();
+      }
+      else if (t.dataset.dep) {
+        const [id, action] = t.dataset.dep.split(':');
+        if (action === 'claim' && !confirm('Claim this deposit for damage?')) return;
+        await api('/admin/orders/' + id + '/deposit', { method: 'PUT', body: { action } });
+        toast(action === 'release' ? 'Deposit released' : 'Deposit claimed', 'ok'); orders();
+      }
+    } catch (err) { fail(err); }
+  });
+
+  if (requireLogin(['admin', 'technician'])) start();   // start AFTER everything above is defined
+</script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your cart – CareEquip O2O</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page">
+  <div class="container">
+    <h1 class="page-title">Your cart</h1>
+    <p class="page-sub">Review your rental items and rental days.</p>
+    <div id="root"><p class="muted">Loading…</p></div>
+  </div>
+</main>
+
+<script src="js/app.js"></script>
+<script>
+  renderLayout('');
+  let products = {};   // id -> latest product data from the server (prices come from the server, not from the browser)
+
+  async function load() {
+    const cart = getCart();
+    if (!cart.length) return renderEmpty();
+    try {
+      const list = await api('/equipment?ids=' + cart.map((l) => l.id).join(','));
+      products = Object.fromEntries(list.map((p) => [p.id, p]));
+      // drop items that no longer exist
+      const valid = cart.filter((l) => products[l.id]);
+      if (valid.length !== cart.length) saveCart(valid);
+      render();
+    } catch (e) { showError($('#root'), e.message); }
+  }
+
+  function renderEmpty() {
+    $('#root').innerHTML = `<div class="card empty"><div class="big">🛒</div><h2>Your cart is empty</h2><p>Browse our equipment and add what you need.</p><a class="btn" href="catalog.html">Browse equipment</a></div>`;
+  }
+
+  function render() {
+    const cart = getCart();
+    if (!cart.length) return renderEmpty();
+    let rent = 0, deposit = 0, blocked = false;
+    const rows = cart.map((l) => {
+      const p = products[l.id];
+      const ok = p.sterilized && p.stock >= l.qty;
+      if (!ok) blocked = true;
+      rent += p.daily_rate * l.qty * l.days;
+      deposit += p.deposit_amount * l.qty;
+      return `
+      <div class="cart-item">
+        <a href="product.html?id=${p.id}"><img src="${esc(p.image)}" alt=""></a>
+        <div>
+          <h3><a href="product.html?id=${p.id}">${esc(p.title)}</a></h3>
+          <div class="muted">${money(p.daily_rate)}/day · Deposit ${money(p.deposit_amount)} · 📍 ${esc(p.hub_name)}</div>
+          ${!p.sterilized ? '<span class="badge warn">Sterilization pending – remove to continue</span>' : p.stock < l.qty ? `<span class="badge bad">Only ${p.stock} in stock</span>` : ''}
+          <div class="cart-controls">
+            <span>Days <span class="stepper"><button data-act="days" data-id="${p.id}" data-d="-1" aria-label="Fewer days">−</button><input value="${l.days}" readonly aria-label="Days"><button data-act="days" data-id="${p.id}" data-d="1" aria-label="More days">+</button></span></span>
+            <span>Qty <span class="stepper"><button data-act="qty" data-id="${p.id}" data-d="-1" aria-label="Decrease quantity">−</button><input value="${l.qty}" readonly aria-label="Quantity"><button data-act="qty" data-id="${p.id}" data-d="1" aria-label="Increase quantity">+</button></span></span>
+            <button class="link-btn" data-act="remove" data-id="${p.id}">Remove</button>
+          </div>
+        </div>
+        <div style="text-align:right"><b style="font-size:1.2rem">${money(p.daily_rate * l.qty * l.days)}</b><div class="muted">${l.qty} × ${l.days} day${l.days > 1 ? 's' : ''}</div></div>
+      </div>`;
+    }).join('');
+
+    $('#root').innerHTML = `
+    <div class="two-col">
+      <div class="card">${rows}</div>
+      <aside class="card summary">
+        <h3>Order summary</h3>
+        <div class="sum-row"><span>Rental subtotal</span><b>${money(rent)}</b></div>
+        <div class="sum-row"><span>Delivery</span><span class="muted">${money(150)} (urgent ${money(300)})</span></div>
+        <div class="sum-row hold"><span>🔒 Deposit hold (not charged)</span><b>${money(deposit)}</b></div>
+        <div class="sum-row total"><span>Pay now (excl. delivery)</span><span>${money(rent)}</span></div>
+        <p class="muted" style="font-size:.88rem">Your deposit is only pre-authorized on your wallet and released after the equipment is returned.</p>
+        <a class="btn btn-block btn-lg ${blocked ? 'btn-ghost' : ''}" href="${blocked ? '#' : 'checkout.html'}" ${blocked ? 'aria-disabled="true"' : ''} id="goCheckout">Proceed to checkout</a>
+        <a class="btn btn-ghost btn-block" style="margin-top:10px" href="catalog.html">Continue browsing</a>
+      </aside>
+    </div>`;
+    $('#goCheckout').addEventListener('click', (e) => { if (blocked) { e.preventDefault(); toast('Please fix the highlighted items first.', 'err'); } });
+  }
+
+  // one click handler for all the +/- and remove buttons (event delegation)
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const cart = getCart();
+    const line = cart.find((l) => l.id === +b.dataset.id);
+    if (!line) return;
+    if (b.dataset.act === 'remove') cart.splice(cart.indexOf(line), 1);
+    if (b.dataset.act === 'days') line.days = Math.min(90, Math.max(1, line.days + +b.dataset.d));
+    if (b.dataset.act === 'qty') { const delta = +b.dataset.d; const maxStock = products[line.id] ? Math.min(5, Math.max(1, products[line.id].stock)) : 5; line.qty = delta > 0 ? Math.min(maxStock, line.qty + delta) : Math.max(1, line.qty + delta); }
+    saveCart(cart);
+    render();
+  });
+
+  load();
+</script>
+</body>
+</html>

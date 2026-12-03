@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My profile – CareEquip O2O</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page">
+  <div class="container" style="max-width:760px">
+    <h1 class="page-title">My profile</h1>
+    <p class="page-sub">Keep your delivery details up to date.</p>
+
+    <section class="card card-pad" style="margin-bottom:22px">
+      <h3>Personal details</h3>
+      <div id="msg1"></div>
+      <form id="profileForm" novalidate>
+        <div class="field"><label for="name">Full name</label><input id="name" required></div>
+        <div class="row2">
+          <div class="field"><label for="email">Email</label><input id="email" disabled></div>
+          <div class="field"><label for="phone">Mobile number</label><input id="phone" inputmode="tel" placeholder="01712345678"></div>
+        </div>
+        <div class="field"><label for="address">Default delivery address</label><textarea id="address" placeholder="House 12, Road 5, Dhanmondi, Dhaka"></textarea></div>
+        <button class="btn" type="submit">Save changes</button>
+      </form>
+    </section>
+
+    <section class="card card-pad">
+      <h3>Change password</h3>
+      <div id="msg2"></div>
+      <form id="pwForm" novalidate>
+        <div class="row2">
+          <div class="field"><label for="cur">Current password</label><input id="cur" type="password" autocomplete="current-password"></div>
+          <div class="field"><label for="nw">New password</label><input id="nw" type="password" autocomplete="new-password"><small>At least 6 characters, with a letter and a number</small></div>
+        </div>
+        <div class="pw-show"><input type="checkbox" id="showPw"><label for="showPw">Show passwords</label></div>
+        <button class="btn btn-outline" type="submit">Update password</button>
+      </form>
+    </section>
+  </div>
+</main>
+<script src="js/rules.js"></script>
+<script src="js/app.js"></script>
+<script>
+  renderLayout('');
+  if (requireLogin()) {
+    const pe = { name: $('#name'), phone: $('#phone'), address: $('#address') };
+    const we = { currentPassword: $('#cur'), password: $('#nw') };
+    bindShowPassword($('#showPw'), we.currentPassword, we.password);
+
+    api('/auth/me').then((u) => {
+      $('#name').value = u.name; $('#email').value = u.email; $('#phone').value = u.phone || ''; $('#address').value = u.address || '';
+    }).catch((e) => showError($('#msg1'), e.message));
+
+    $('#profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('#msg1').innerHTML = '';
+      const c = Rules.checker()
+        .add('name', 'Full name', Rules.name(pe.name.value))
+        .add('phone', 'Mobile number', Rules.phone(pe.phone.value, false))
+        .add('address', 'Delivery address', Rules.address(pe.address.value, false));
+      if (!c.ok) return reportProblems('Please check your details', c.list, pe);
+      try {
+        const u = await api('/auth/me', { method: 'PUT', body: { name: pe.name.value, phone: pe.phone.value, address: pe.address.value } });
+        setSession(localStorage.getItem('ce_token'), u);
+        const un = $('.user-name'); if (un) un.textContent = u.name.split(' ')[0];
+        pe.phone.value = u.phone || '';
+        $('#msg1').innerHTML = '<div class="alert alert-ok">Profile saved.</div>';
+      } catch (err) { reportApiError('Could not save your profile', err, pe); }
+    });
+
+    $('#pwForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('#msg2').innerHTML = '';
+      const c = Rules.checker()
+        .add('currentPassword', 'Current password', Rules.loginPassword(we.currentPassword.value))
+        .add('password', 'New password', Rules.password(we.password.value));
+      if (!c.ok) return reportProblems('Please check your passwords', c.list, we);
+      try {
+        await api('/auth/password', { method: 'PUT', body: { current: we.currentPassword.value, next: we.password.value } });
+        $('#msg2').innerHTML = '<div class="alert alert-ok">Password updated.</div>';
+        e.target.reset();
+      } catch (err) { reportApiError('Could not change your password', err, we); }
+    });
+  }
+</script>
+</body>
+</html>

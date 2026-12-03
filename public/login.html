@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in – CareEquip O2O</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page">
+  <div class="container auth-wrap">
+    <div class="card card-pad">
+      <h1 style="font-size:1.8rem">Welcome back</h1>
+      <p class="muted">Log in to rent equipment and track your orders.</p>
+      <form id="form" novalidate>
+        <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="name@example.com" required></div>
+        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div>
+        <div class="pw-show"><input type="checkbox" id="showPw"><label for="showPw">Show password</label></div>
+        <button class="btn btn-block btn-lg" type="submit">Log in</button>
+      </form>
+      <p class="center muted" style="margin:16px 0 0">New here? <a href="register.html" id="regLink">Create an account</a></p>
+      <div class="demo-box">
+        <b>Demo accounts</b> (for the presentation)<br>
+        Customer: <code>caregiver@demo.com</code> / <code>demo123</code><br>
+        Admin: <code>admin@careequip.com</code> / <code>admin123</code><br>
+        Technician: <code>tech@careequip.com</code> / <code>tech123</code><br>
+        <button class="btn btn-sm btn-ghost" type="button" id="fillDemo" style="margin-top:8px">Fill customer login</button>
+        <button class="btn btn-sm btn-ghost" type="button" id="fillAdmin" style="margin-top:8px">Fill admin login</button>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="js/rules.js"></script>
+<script src="js/app.js"></script>
+<script>
+  renderLayout('');
+  const next = new URLSearchParams(location.search).get('next');
+  if (next) $('#regLink').href = 'register.html?next=' + encodeURIComponent(next);
+  const els = { email: $('#email'), password: $('#password') };
+  bindShowPassword($('#showPw'), els.password);
+  $('#fillDemo').onclick = () => { els.email.value = 'caregiver@demo.com'; els.password.value = 'demo123'; clearFieldErrors(); };
+  $('#fillAdmin').onclick = () => { els.email.value = 'admin@careequip.com'; els.password.value = 'admin123'; clearFieldErrors(); };
+
+  $('#form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    // 1) check the typing BEFORE contacting the server
+    const c = Rules.checker()
+      .add('email', 'Email', Rules.email(els.email.value))
+      .add('loginPassword', 'Password', Rules.loginPassword(els.password.value));
+    c.list.forEach((p) => { if (p.field === 'loginPassword') p.field = 'password'; });
+    if (!c.ok) return reportProblems('Please check your login details', c.list, els);
+    // 2) ask the server (it checks again, and tells us if the email/password is wrong)
+    try {
+      const r = await api('/auth/login', { method: 'POST', body: { email: els.email.value, password: els.password.value } });
+      setSession(r.token, r.user);
+      // only allow redirects to pages on this site
+      const safe = next && /^[a-z]+\.html(\?.*)?$/i.test(next) ? next : (r.user.role === 'caregiver' ? 'index.html' : 'admin.html');
+      location.href = safe;
+    } catch (err) { reportApiError('Could not log you in', err, els); }
+  });
+</script>
+</body>
+</html>

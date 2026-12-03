@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Equipment details – CareEquip O2O</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page">
+  <div class="container" id="root"><p class="muted">Loading…</p></div>
+</main>
+
+<script src="js/app.js"></script>
+<script>
+  renderLayout('catalog');
+  const id = new URLSearchParams(location.search).get('id');
+  let item = null;
+
+  async function load() {
+    if (!id) {
+      $('#root').innerHTML = `<div class="empty"><div class="big">😕</div><h2>Equipment not found.</h2><a class="btn" href="catalog.html">Back to equipment</a></div>`;
+      return;
+    }
+    try {
+      item = await api('/equipment/' + encodeURIComponent(id));
+      render();
+      document.title = item.title + ' – CareEquip O2O';
+    } catch (e) {
+      $('#root').innerHTML = `<div class="empty"><div class="big">😕</div><h2>${esc(e.message)}</h2><a class="btn" href="catalog.html">Back to equipment</a></div>`;
+    }
+  }
+
+  function render() {
+    const p = item;
+    const pp = p.passport_detail;
+    const canRent = p.sterilized && p.stock > 0;
+    const me = getUser();
+    const mine = me ? p.reviews.find((r) => r.user_id === me.id) : null;
+
+    $('#root').innerHTML = `
+    <p class="muted"><a href="catalog.html">Equipment</a> › <a href="catalog.html?category=${esc(p.category_slug)}">${esc(p.category_name)}</a> › ${esc(p.title)}</p>
+    <div class="product-layout">
+      <div class="product-gallery"><img src="${esc(p.image)}" alt="${esc(p.title)}"></div>
+      <div class="product-info">
+        <span class="pc-cat">${esc(p.category_icon || '')} ${esc(p.category_name)}</span>
+        <h1>${esc(p.title)}</h1>
+        <p>${p.review_count ? stars(p.avg_rating) + ' <b>' + p.avg_rating + '</b> · ' + p.review_count + ' review' + (p.review_count > 1 ? 's' : '') + ' · Hygiene ' + p.hygiene_avg + '/5' : '<span class="muted">No reviews yet</span>'}</p>
+        <p class="muted">📍 ${esc(p.hub_name)} · ${p.distance_km} km away · Serial ${esc(p.serial_no || '—')}</p>
+        <p>${esc(p.description)}</p>
+
+        ${p.sterilized && pp ? `
+        <div class="passport-box">
+          <img src="/api/passport/${esc(p.passport)}/qr.svg" alt="QR code for sterilization passport ${esc(p.passport)}">
+          <div>
+            <h4>✓ QR Sterilization Passport</h4>
+            <span class="badge ok">Valid until ${fmtDate(pp.expiry_date)}</span>
+            <dl>
+              <dt>Cleaned</dt><dd>${fmtDate(pp.sterilized_at)}</dd>
+              <dt>Method</dt><dd>${esc(pp.chemical_agent)}</dd>
+              <dt>Technician</dt><dd>${esc(pp.tech_name || '—')}</dd>
+              <dt>Passport</dt><dd><a href="verify.html?code=${esc(p.passport)}">${esc(p.passport)}</a></dd>
+            </dl>
+          </div>
+        </div>` : `
+        <div class="passport-box bad">
+          <div style="font-size:2.4rem">🧽</div>
+          <div><h4>Sterilization pending</h4><p style="margin:0">This unit is being re-cleaned. It can be rented again once the hub technician issues a new QR passport.</p></div>
+        </div>`}
+
+        <div class="price-box">
+          <div><span class="price-big">${money(p.daily_rate)}</span> <span class="muted">per day</span></div>
+          <p class="muted" style="margin:4px 0 14px">Refundable deposit: <b>${money(p.deposit_amount)}</b> (held on your wallet, not charged)</p>
+          <div class="qty-row">
+            <div><label for="days">Rental days</label>
+              <div class="stepper"><button type="button" data-d="-1" aria-label="Fewer days">−</button><input id="days" type="number" min="1" max="90" value="1"><button type="button" data-d="1" aria-label="More days">+</button></div></div>
+            <div><label>Estimated rent</label><b id="est" style="font-size:1.3rem">${money(p.daily_rate)}</b></div>
+          </div>
+          <p style="margin:14px 0 0">${p.stock > 0 ? (p.stock <= 2 ? `<span class="badge warn">Only ${p.stock} left</span>` : `<span class="badge ok">${p.stock} in stock</span>`) : '<span class="badge bad">Out of stock</span>'}</p>
+        </div>
+        <div class="hero-ctas">
+          <button class="btn btn-lg" id="addBtn" ${canRent ? '' : 'disabled'}>Add to cart</button>
+          <button class="btn btn-coral btn-lg" id="rentBtn" ${canRent ? '' : 'disabled'}>Rent now</button>
+        </div>
+      </div>
+    </div>
+
+    <section class="card card-pad" style="margin-top:40px">
+      <h2>Reviews &amp; hygiene ratings</h2>
+      <div id="reviews">${p.reviews.length ? p.reviews.map(reviewHtml).join('') : '<p class="muted">No reviews yet. Be the first to share your experience.</p>'}</div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
+      <h3>${mine ? 'Update your review' : 'Write a review'}</h3>
+      ${me ? reviewForm(mine) : '<p><a href="login.html?next=' + encodeURIComponent('product.html?id=' + p.id) + '">Log in</a> to write a review.</p>'}
+    </section>`;
+
+    // days stepper + live price estimate
+    const days = $('#days');
+    const clampDays = () => { const n = Math.min(90, Math.max(1, parseInt(days.value, 10) || 1)); days.value = n; $('#est').textContent = money(p.daily_rate * n); return n; };
+    const previewEst = () => { const raw = parseInt(days.value, 10); if (raw >= 1 && raw <= 90) $('#est').textContent = money(p.daily_rate * raw); };
+    const upd = clampDays;
+    days.addEventListener('input', previewEst);
+    days.addEventListener('change', clampDays);
+    days.addEventListener('blur', clampDays);
+    $$('[data-d]').forEach((b) => b.addEventListener('click', () => { days.value = (parseInt(days.value, 10) || 1) + +b.dataset.d; clampDays(); }));
+    $('#addBtn').addEventListener('click', () => { upd(); addToCart(p.id, 1, +days.value); });
+    $('#rentBtn').addEventListener('click', () => { upd(); const c = getCart().filter((l) => l.id !== p.id); c.push({ id: p.id, qty: 1, days: +days.value }); saveCart(c); location.href = 'checkout.html'; });
+    const form = $('#reviewForm'); if (form) form.addEventListener('submit', submitReview);
+  }
+
+  const reviewHtml = (r) => `
+    <div class="review">
+      <div class="review-head"><b>${esc(r.user_name)}</b>${r.verified ? '<span class="badge ok">✓ Verified rental</span>' : ''}<span class="muted">${fmtDate(r.created_at)}</span></div>
+      <div>${stars(r.rating)} <span class="muted">Overall</span> &nbsp; ${stars(r.hygiene_rating)} <span class="muted">Hygiene</span></div>
+      ${r.comment ? `<p style="margin:6px 0 0">${esc(r.comment)}</p>` : ''}
+    </div>`;
+
+  function starInput(name, value) {
+    return `<div class="star-input" role="radiogroup" aria-label="${name}">` +
+      [5, 4, 3, 2, 1].map((n) => `<input type="radio" name="${name}" id="${name}${n}" value="${n}" ${value === n ? 'checked' : ''}><label for="${name}${n}" title="${n} star${n > 1 ? 's' : ''}">★</label>`).join('') + '</div>';
+  }
+  function reviewForm(mine) {
+    return `<form id="reviewForm">
+      <div id="reviewMsg"></div>
+      <div class="row2">
+        <div class="field"><label>Overall rating</label>${starInput('rating', mine && mine.rating)}</div>
+        <div class="field"><label>Hygiene rating</label>${starInput('hygiene_rating', mine && mine.hygiene_rating)}</div>
+      </div>
+      <div class="field"><label for="comment">Your comments (optional)</label><textarea id="comment" maxlength="500">${esc(mine ? mine.comment : '')}</textarea></div>
+      <button class="btn" type="submit">Submit review</button>
+    </form>`;
+  }
+  async function submitReview(e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await api('/equipment/' + item.id + '/reviews', { method: 'POST', body: { rating: fd.get('rating'), hygiene_rating: fd.get('hygiene_rating'), comment: $('#comment').value } });
+      toast('Thanks for your review!', 'ok');
+      load();
+    } catch (err) { showError($('#reviewMsg'), err.message); }
+  }
+
+  load();
+</script>
+</body>
+</html>

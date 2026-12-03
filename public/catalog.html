@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Equipment – CareEquip O2O</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page">
+  <div class="container">
+    <h1 class="page-title">Medical equipment</h1>
+    <p class="page-sub">Search, filter and sort. Items without a valid sterilization passport cannot be rented.</p>
+
+    <button class="btn btn-outline filters-toggle" id="filtersToggle" style="margin-bottom:16px">☰ Filters</button>
+
+    <div class="catalog-layout">
+      <!-- ===== FILTER SIDEBAR ===== -->
+      <aside class="card filters" id="filters" aria-label="Filters">
+        <h3>Filters</h3>
+        <div class="filter-group">
+          <label for="fq">Search</label>
+          <input type="search" id="fq" placeholder="e.g. oxygen, bed…">
+        </div>
+        <div class="filter-group">
+          <label for="fcat">Category</label>
+          <select id="fcat"><option value="">All categories</option></select>
+        </div>
+        <div class="filter-group">
+          <label for="fprice">Max price per day: <b id="fpriceVal">any</b></label>
+          <input type="range" id="fprice" min="100" max="1200" step="50" value="1200">
+        </div>
+        <div class="filter-group">
+          <label for="fdist">Distance to hub: <b id="fdistVal">any</b></label>
+          <input type="range" id="fdist" min="1" max="7" step="0.5" value="7">
+        </div>
+        <div class="filter-group">
+          <div class="check-row"><input type="checkbox" id="fster"><label for="fster">QR sterilized only</label></div>
+          <div class="check-row"><input type="checkbox" id="favail"><label for="favail">In stock only</label></div>
+        </div>
+        <button class="btn btn-ghost btn-block" id="fclear">Clear filters</button>
+      </aside>
+
+      <!-- ===== RESULTS ===== -->
+      <section aria-live="polite">
+        <div class="toolbar">
+          <span id="resultCount" class="muted"></span>
+          <div><label for="fsort" class="muted" style="display:inline;margin-right:8px">Sort by</label>
+            <select id="fsort">
+              <option value="featured">Top rated</option>
+              <option value="price_asc">Price: low to high</option>
+              <option value="price_desc">Price: high to low</option>
+              <option value="nearest">Nearest hub</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-products" id="results"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script src="js/app.js"></script>
+<script>
+  renderLayout('catalog');
+
+  const f = { q: $('#fq'), cat: $('#fcat'), price: $('#fprice'), dist: $('#fdist'), ster: $('#fster'), avail: $('#favail'), sort: $('#fsort') };
+
+  // Fill the category dropdown, then read any filters from the URL (e.g. ?category=oxygen-therapy)
+  async function init() {
+    try {
+      const cats = await api('/categories');
+      f.cat.insertAdjacentHTML('beforeend', cats.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join(''));
+    } catch (e) { showError($('#results'), e.message); return; }
+    const p = new URLSearchParams(location.search);
+    f.q.value = p.get('q') || '';
+    f.cat.value = p.get('category') || '';
+    f.ster.checked = p.get('sterilized') === '1';
+    f.avail.checked = p.get('available') === '1';
+    const sortVal = p.get('sort');
+    if (sortVal && [...f.sort.options].some((o) => o.value === sortVal)) f.sort.value = sortVal;
+    if (p.get('maxPrice')) f.price.value = p.get('maxPrice');
+    if (p.get('maxDistance')) f.dist.value = p.get('maxDistance');
+    load();
+  }
+
+  // Build the query string from the filter controls and ask the server for matching equipment.
+  async function load() {
+    const params = new URLSearchParams();
+    if (f.q.value.trim()) params.set('q', f.q.value.trim());
+    if (f.cat.value) params.set('category', f.cat.value);
+    if (+f.price.value < 1200) params.set('maxPrice', f.price.value);
+    if (+f.dist.value < 7) params.set('maxDistance', f.dist.value);
+    if (f.ster.checked) params.set('sterilized', '1');
+    if (f.avail.checked) params.set('available', '1');
+    params.set('sort', f.sort.value);
+
+    $('#fpriceVal').textContent = +f.price.value < 1200 ? '≤ ' + money(f.price.value) : 'any';
+    $('#fdistVal').textContent = +f.dist.value < 7 ? '≤ ' + f.dist.value + ' km' : 'any';
+    history.replaceState(null, '', '?' + params.toString());
+
+    try {
+      const items = await api('/equipment?' + params.toString());
+      $('#resultCount').textContent = items.length + ' item' + (items.length === 1 ? '' : 's') + ' found';
+      $('#results').innerHTML = items.length
+        ? items.map(productCard).join('')
+        : '<div class="empty" style="grid-column:1/-1"><div class="big">🔍</div><h3>No equipment matches those filters</h3><p>Try removing a filter or searching for something else.</p></div>';
+      initReveal();
+    } catch (e) { showError($('#results'), e.message); }
+  }
+
+  let timer;
+  const debounced = () => { clearTimeout(timer); timer = setTimeout(load, 250); };
+  [f.q, f.price, f.dist].forEach((el) => el.addEventListener('input', debounced));
+  [f.cat, f.ster, f.avail, f.sort].forEach((el) => el.addEventListener('change', load));
+  $('#fclear').addEventListener('click', () => {
+    f.q.value = ''; f.cat.value = ''; f.price.value = 1200; f.dist.value = 7; f.ster.checked = false; f.avail.checked = false; f.sort.value = 'featured'; load();
+  });
+  $('#filtersToggle').addEventListener('click', () => $('#filters').classList.toggle('open'));
+
+  init();
+</script>
+</body>
+</html>

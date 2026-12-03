@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order details – CareEquip O2O</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page">
+  <div class="container" style="max-width:1000px" id="root"><p class="muted">Loading…</p></div>
+</main>
+<script src="js/app.js"></script>
+<script>
+  renderLayout('orders');
+  const params = new URLSearchParams(location.search);
+  const id = params.get('id');
+  let order = null;
+  let timerPoll = null, timerAnim = null;
+
+  const GATEWAY = { bkash: 'bKash', nagad: 'Nagad', sslcommerz: 'SSLCommerz (card)' };
+  const ESCROW = { held: 'Held on your wallet', released: 'Released to you', claimed: 'Claimed for damage' };
+  const ORDER = ['placed', 'dispatched', 'delivered', 'returned'];
+
+  async function load(first) {
+    if (!id) {
+      $('#root').innerHTML = `<div class="empty"><div class="big">😕</div><h2>Order not found.</h2><a class="btn" href="orders.html">My orders</a></div>`;
+      return;
+    }
+    try {
+      order = await api('/orders/' + encodeURIComponent(id));
+      if (first) render(); else update();
+    } catch (e) {
+      if (e.status === 401) { requireLogin(); return; }
+      if (!first) return;   // ignore transient poll hiccups so the page stays intact
+      $('#root').innerHTML = `<div class="empty"><div class="big">😕</div><h2>${esc(e.message)}</h2><a class="btn" href="orders.html">My orders</a></div>`;
+    }
+  }
+
+  function render() {
+    const o = order;
+    $('#root').innerHTML = `
+    ${params.get('new') ? `<div class="confirm-banner"><div class="big">🎉</div><div><h2>Order confirmed!</h2><p>Thank you, ${esc(o.customer_name.split(' ')[0])}. Your order <b>#${orderNo(o.id)}</b> is placed and the equipment is reserved for you.${o.payment ? ` Payment reference <b>${esc(o.payment.txn_id)}</b>.` : ''}</p></div></div>` : ''}
+    <div class="order-top"><h1 style="margin:0;font-size:1.8rem">Order #${orderNo(o.id)}</h1><span id="statusPill"></span></div>
+    <p class="muted">Placed ${fmtDateTime(o.created_at)} · ${o.urgent ? '⚡ Urgent dispatch' : '📅 ' + fmtDate(o.slot_date) + ', ' + esc(o.slot_time)}</p>
+
+    <div class="two-col">
+      <div>
+        <div class="map-box" id="mapBox" style="margin-bottom:22px"></div>
+        <section class="card card-pad" style="margin-bottom:22px"><h3>Equipment</h3>
+          <div id="itemsList"></div>
+        </section>
+        <section class="card card-pad"><h3>Delivery &amp; agreement</h3>
+          <p style="margin:0 0 6px"><b>Address:</b> ${esc(o.address)}</p>
+          ${o.contact_phone ? `<p style="margin:0 0 6px"><b>Courier will call:</b> ${esc(o.contact_phone)}</p>` : ''}
+          <p style="margin:0" class="muted">Rental agreement e-signed by <b>${esc(o.contract_name)}</b> on ${fmtDateTime(o.contract_signed_at)}</p>
+        </section>
+      </div>
+
+      <div>
+        <section class="card card-pad" style="margin-bottom:22px"><h3>Order status</h3><ul class="timeline" id="timeline"></ul>
+          <div id="cancelWrap"></div></section>
+        <section class="card card-pad"><h3>Payment</h3>
+          <div class="sum-row"><span>Rental fee</span><span>${money(o.rent_subtotal)}</span></div>
+          <div class="sum-row"><span>Delivery</span><span>${money(o.delivery_fee)}</span></div>
+          <div class="sum-row total"><span>Paid</span><span>${money(o.payment ? o.payment.rental_fee_paid : o.total_amount)}</span></div>
+          <div class="sum-row hold"><span>🔒 Deposit hold</span><b>${money(o.payment ? o.payment.deposit_preauth_hold : o.total_deposit)}</b></div>
+          <p class="muted" style="margin:8px 0 0;font-size:.9rem" id="escrow"></p>
+          ${o.payment ? `<p class="muted" style="margin:6px 0 0;font-size:.9rem">Via ${GATEWAY[o.payment.gateway] || esc(o.payment.gateway)}${o.payment.wallet_no ? ' · ' + esc(o.payment.wallet_no) : ''} · Ref ${esc(o.payment.txn_id)}</p>` : ''}
+        </section>
+        <section class="card card-pad help-box" style="margin-top:22px"><h3>Need help with this order?</h3>
+          <p style="margin:0 0 8px">Call <a href="tel:${SITE.helplineTel}"><b>${SITE.helplineText}</b></a> and quote <b>#${orderNo(o.id)}</b>.</p>
+          <p class="muted" style="margin:0;font-size:.9rem">${SITE.hours} · <a href="support.html#returns">Return &amp; refund policy</a></p>
+        </section>
+      </div>
+    </div>`;
+    buildMap();
+    update();
+    clearInterval(timerPoll); clearInterval(timerAnim);
+    timerPoll = setInterval(() => load(false), 5000);   // refresh status every 5 s (live tracking)
+    timerAnim = setInterval(moveCourier, 500);          // move the courier dot twice per second
+  }
+
+  /* ---- status timeline + pill + cancel button ---- */
+  function update() {
+    const o = order;
+    const hubName = (o.items && o.items[0] && o.items[0].hub_name) || 'nearest hub';
+    $('#statusPill').innerHTML = `<span class="status-pill st-${o.status}">${o.status}</span>`;
+    $('#itemsList').innerHTML = (o.items || []).map((i) => `
+      <div class="cart-item" style="padding:12px 0;grid-template-columns:90px 1fr auto">
+        <img src="${esc(i.image)}" alt="" style="width:90px;height:68px">
+        <div><b>${esc(i.title)}</b><div class="muted">${i.qty} × ${i.days} day${i.days > 1 ? 's' : ''} · ${money(i.daily_rate)}/day · from ${esc(i.hub_name)}</div>
+          <a class="badge ok" href="verify.html?code=${esc(i.qr_passport_hash)}">✓ QR passport ${esc(i.qr_passport_hash)}</a>
+          ${['delivered', 'returned'].includes(o.status) ? `<a class="badge info" href="product.html?id=${i.equipment_id}">★ Write a review</a>` : ''}</div>
+        <b>${money(i.daily_rate * i.qty * i.days)}</b>
+      </div>`).join('');
+    if (o.status === 'cancelled') {
+      $('#timeline').innerHTML = `<li class="done now"><span class="dot">✕</span><b>Order cancelled</b>Your deposit hold was released.</li>`;
+    } else {
+      const idx = ORDER.indexOf(o.status);
+      const steps = [
+        ['Order placed', 'Stock reserved and QR passport attached', o.created_at],
+        ['Out for delivery', 'Courier dispatched from ' + esc(hubName), o.dispatched_at],
+        ['Delivered', 'Set up at your address', o.delivered_at],
+        ['Returned', 'Deposit hold settled after inspection', o.returned_at],
+      ];
+      $('#timeline').innerHTML = steps.map((s, i) => `<li class="${i <= idx ? 'done' : ''} ${i === idx ? 'now' : ''}"><span class="dot">${i <= idx ? '✓' : ''}</span><b>${s[0]}</b>${s[1]}${s[2] ? `<br><small>${fmtDateTime(s[2])}</small>` : ''}</li>`).join('');
+    }
+    $('#cancelWrap').innerHTML = o.status === 'placed' ? '<button class="btn btn-sm btn-ghost" id="cancelBtn" style="margin-top:6px">Cancel order</button>' : '';
+    const cb = $('#cancelBtn');
+    if (cb) cb.onclick = async () => {
+      if (!confirm('Cancel this order? Your deposit hold will be released.')) return;
+      try { await api('/orders/' + o.id + '/cancel', { method: 'POST' }); toast('Order cancelled', 'ok'); load(false); } catch (e) { toast(e.message, 'err'); }
+    };
+    $('#escrow').textContent = o.payment ? 'Deposit status: ' + (ESCROW[o.payment.escrow_status] || o.payment.escrow_status) : '';
+    moveCourier();
+    if (o.status === 'cancelled' || (o.status === 'returned' && o.payment && o.payment.escrow_status !== 'held')) {
+      clearInterval(timerPoll); clearInterval(timerAnim);
+    }
+  }
+
+  /* ---- LIVE TRACKING MAP (simulated GPS) ----
+     The courier dot moves along an SVG path from the hub to the customer's home.
+     Progress is calculated from the time the admin pressed "Dispatch" (demo trip = 90 seconds). */
+  function buildMap() {
+    $('#mapBox').innerHTML = `
+    <div class="map-eta" id="eta">Preparing…</div>
+    <svg viewBox="0 0 600 260" role="img" aria-label="Courier route from hub to your home">
+      <g stroke="#cfe0ea" stroke-width="10" fill="none" stroke-linecap="round">
+        <path d="M0 200 L200 160 L380 210 L600 120"/><path d="M120 0 L160 260"/><path d="M420 0 L470 260"/>
+      </g>
+      <path id="route" d="M70 190 C 170 60, 300 250, 380 130 S 500 70, 540 90" fill="none" stroke="#0e8f8a" stroke-width="5" stroke-dasharray="3 11" stroke-linecap="round"/>
+      <text x="70" y="188" font-size="34" text-anchor="middle" dominant-baseline="middle">🏥</text>
+      <text x="540" y="88" font-size="34" text-anchor="middle" dominant-baseline="middle">🏠</text>
+      <text x="70" y="226" font-size="13" font-weight="700" fill="#0f2a47" text-anchor="middle">${esc((order.items && order.items[0] && order.items[0].hub_name) || 'Nearest hub')}</text>
+      <text x="540" y="126" font-size="13" font-weight="700" fill="#0f2a47" text-anchor="middle">Your home</text>
+      <g id="courier"><circle r="22" fill="#ff6b57" opacity=".25"><animate attributeName="r" values="14;26;14" dur="1.6s" repeatCount="indefinite"/></circle>
+        <circle r="15" fill="#ff6b57" stroke="#fff" stroke-width="3"/><text font-size="17" text-anchor="middle" dominant-baseline="middle">🚚</text></g>
+    </svg>`;
+  }
+  function progress() {
+    const o = order;
+    if (o.status === 'delivered' || o.status === 'returned') return 1;
+    if (o.status === 'dispatched' && o.dispatched_at) {
+      const t0 = new Date(o.dispatched_at.replace(' ', 'T') + 'Z').getTime();
+      return Math.min(0.95, Math.max(0.03, (Date.now() - t0) / 90000));
+    }
+    return 0;
+  }
+  function moveCourier() {
+    const path = $('#route');
+    if (!path || !order) return;
+    const p = progress();
+    const len = path.getTotalLength();
+    const pt = path.getPointAtLength(len * p);
+    $('#courier').setAttribute('transform', `translate(${pt.x},${pt.y})`);
+    const eta = $('#eta');
+    if (order.status === 'placed') eta.textContent = '⏳ Preparing at hub · ETA ' + (order.urgent ? '45 min' : 'in your slot');
+    else if (order.status === 'dispatched') eta.textContent = '🚚 On the way · ETA ' + Math.max(1, Math.round(45 * (1 - p))) + ' min';
+    else if (order.status === 'cancelled') eta.textContent = 'Order cancelled';
+    else eta.textContent = '✅ Delivered';
+  }
+
+  if (requireLogin()) load(true);
+</script>
+</body>
+</html>

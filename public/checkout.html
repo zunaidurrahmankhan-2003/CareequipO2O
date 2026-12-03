@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout – CareEquip O2O</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page">
+  <div class="container">
+    <h1 class="page-title">Checkout</h1>
+    <p class="page-sub">Delivery, agreement and payment, all in one place.</p>
+    <div id="root"><p class="muted">Loading…</p></div>
+  </div>
+</main>
+
+<script src="js/rules.js"></script>
+<script src="js/app.js"></script>
+<script>
+  renderLayout('');
+
+  const SLOTS = Rules.SLOTS;   // the same time-slot list the server uses (js/rules.js)
+  let products = {}, cart = [];
+
+  async function init() {
+    cart = getCart();
+    if (!cart.length) { location.href = 'cart.html'; return; }
+    try {
+      const [list, me] = await Promise.all([api('/equipment?ids=' + cart.map((l) => l.id).join(',')), api('/auth/me')]);
+      products = Object.fromEntries(list.map((p) => [p.id, p]));
+      const filtered = cart.filter((l) => products[l.id]);
+      if (filtered.length !== cart.length) saveCart(filtered);
+      cart = filtered;
+      if (!cart.length) { location.href = 'cart.html'; return; }
+      render(me);
+    } catch (e) { showError($('#root'), e.message); }
+  }
+
+  const today = () => Rules.localToday();
+  // first delivery date that still has a free time slot (today, or tomorrow when today's slots are over)
+  const firstDate = () => (SLOTS.some((s) => !Rules.slotPassed(s)) ? today() : Rules.addDays(1));
+
+  function render(me) {
+    $('#root').innerHTML = `
+    <form id="checkoutForm" class="two-col" novalidate>
+      <div>
+        <div id="formMsg"></div>
+
+        <section class="card form-section">
+          <h3><span class="num">1</span> Delivery</h3>
+          <div class="field"><label for="address">Delivery address</label><textarea id="address" required placeholder="House 12, Road 5, Dhanmondi, Dhaka">${esc(me.address || '')}</textarea><small>House or flat number, road and area</small></div>
+          <div class="field"><label for="contact">Phone number for the courier</label><input id="contact" inputmode="tel" placeholder="01712345678" value="${esc(me.phone || '')}"><small>11 digits, starting with 013 to 019. The courier calls this number.</small></div>
+          <div class="check-row" style="margin-bottom:14px"><input type="checkbox" id="urgent"><label for="urgent"><b>⚡ Urgent dispatch</b> – courier leaves the hub immediately (target 45 min, ${money(300)} delivery)</label></div>
+          <div class="row2" id="slotRow">
+            <div class="field"><label for="slotDate">Delivery date</label><input type="date" id="slotDate" min="${today()}" max="${Rules.addDays(30)}" value="${firstDate()}"><small>Today or within the next 30 days</small></div>
+            <div class="field"><label for="slotTime">Time slot</label><select id="slotTime"></select></div>
+          </div>
+        </section>
+
+        <section class="card form-section">
+          <h3><span class="num">2</span> Digital rental agreement</h3>
+          <div class="contract-box"><ol>
+            <li>I will use the equipment only for the patient named at delivery and as instructed.</li>
+            <li>I have checked the QR sterilization passport and the condition of the equipment on delivery.</li>
+            <li>I will return the equipment in the same condition. Damage or loss may be deducted from my security deposit.</li>
+            <li>My deposit is a pre-authorized hold on my wallet and is released after a satisfactory return inspection.</li>
+            <li>Late returns are charged at the daily rental rate. Full details are in the <a href="support.html#returns" target="_blank">return &amp; refund policy</a>.</li>
+          </ol></div>
+          <div class="check-row"><input type="checkbox" id="agree"><label for="agree">I have read and accept the rental agreement</label></div>
+          <div class="field" style="margin-top:12px"><label for="signer">Type your full name to sign</label><input id="signer" value="${esc(me.name)}" autocomplete="name"></div>
+        </section>
+
+        <section class="card form-section">
+          <h3><span class="num">3</span> Payment</h3>
+          <div class="pay-opts">
+            <label class="pay-opt"><input type="radio" name="gateway" value="bkash" checked><span class="pay-logo bk">bKash</span> bKash mobile wallet</label>
+            <label class="pay-opt"><input type="radio" name="gateway" value="nagad"><span class="pay-logo ng">Nagad</span> Nagad mobile wallet</label>
+            <label class="pay-opt"><input type="radio" name="gateway" value="sslcommerz"><span class="pay-logo ssl">SSL</span> Card / net banking via SSLCommerz</label>
+          </div>
+          <div class="field" id="walletRow" style="margin-top:14px"><label for="wallet" id="walletLabel">bKash number</label><input id="wallet" inputmode="numeric" placeholder="01712345678" value="${esc(me.phone || '')}"><small>The mobile number of your wallet account (11 digits)</small></div>
+          <div class="alert alert-info" style="margin:14px 0 0">🧪 <b>Demo mode:</b> this is a simulated payment gateway. No real money moves. In production the server would call the bKash / Nagad / SSLCommerz API.</div>
+        </section>
+      </div>
+
+      <aside class="card summary" id="summary"></aside>
+    </form>`;
+
+    // Time slots: slots that have already ended today are greyed out
+    const fillSlots = () => {
+      const sel = $('#slotTime'), keep = sel.value, isToday = $('#slotDate').value === today();
+      sel.innerHTML = SLOTS.map((s) => { const gone = isToday && Rules.slotPassed(s); return `<option value="${s}" ${gone ? 'disabled' : ''}>${s}${gone ? ' (passed)' : ''}</option>`; }).join('');
+      const ok = [...sel.options].find((o) => !o.disabled && o.value === keep) || [...sel.options].find((o) => !o.disabled);
+      if (ok) sel.value = ok.value;
+    };
+    const sync = () => {
+      const urgent = $('#urgent').checked;
+      const gw = $('input[name=gateway]:checked').value;
+      $('#slotRow').style.display = urgent ? 'none' : '';
+      $('#walletRow').style.display = gw === 'sslcommerz' ? 'none' : '';
+      $('#walletLabel').textContent = (gw === 'nagad' ? 'Nagad' : 'bKash') + ' number';
+      summary();
+    };
+    fillSlots();
+    $('#slotDate').addEventListener('change', fillSlots);
+    $('#urgent').addEventListener('change', sync);
+    $$('input[name=gateway]').forEach((r) => r.addEventListener('change', sync));
+    $('#checkoutForm').addEventListener('submit', submit);
+    sync();
+  }
+
+  function summary() {
+    const urgent = $('#urgent').checked;
+    let rent = 0, deposit = 0;
+    const lines = cart.map((l) => {
+      const p = products[l.id];
+      rent += p.daily_rate * l.qty * l.days; deposit += p.deposit_amount * l.qty;
+      return `<div class="sum-row"><span>${esc(p.title)}<br><small class="muted">${l.qty} × ${l.days} day${l.days > 1 ? 's' : ''}</small></span><b>${money(p.daily_rate * l.qty * l.days)}</b></div>`;
+    }).join('');
+    const fee = urgent ? 300 : 150;
+    $('#summary').innerHTML = `
+      <h3>Order summary</h3>${lines}
+      <div class="sum-row"><span>Delivery ${urgent ? '(urgent)' : ''}</span><b>${money(fee)}</b></div>
+      <div class="sum-row total"><span>Charged now</span><span>${money(rent + fee)}</span></div>
+      <div class="sum-row hold"><span>🔒 Deposit hold (not charged)</span><b>${money(deposit)}</b></div>
+      <button class="btn btn-lg btn-block" type="submit" id="payBtn">Pay ${money(rent + fee)} &amp; place order</button>
+      <p class="muted" style="font-size:.85rem;margin:12px 0 0">Stock is locked for you the moment the order is placed.</p>
+      <p class="muted" style="font-size:.85rem;margin:8px 0 0">📞 Questions before you pay? Call <a href="tel:${SITE.helplineTel}">${SITE.helplineText}</a> · <a href="support.html#returns" target="_blank">Return policy</a></p>`;
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    const urgent = $('#urgent').checked, gw = $('input[name=gateway]:checked').value;
+    // the inputs, so wrong ones can be highlighted (keys match the field names in js/rules.js)
+    const els = { address: $('#address'), contact_phone: $('#contact'), slot_date: $('#slotDate'), slot_time: $('#slotTime'),
+                  wallet_no: $('#wallet'), agree: $('#agree'), contract_name: $('#signer'), gateway: $('.pay-opts input') };
+
+    // 1) check every detail BEFORE contacting the server; all problems are shown together in one popup
+    const c = Rules.checker()
+      .add('address', 'Delivery address', Rules.address($('#address').value))
+      .add('phone', 'Phone number for the courier', Rules.phone($('#contact').value));
+    if (!urgent) c.add('date', 'Delivery date', Rules.date($('#slotDate').value)).add('slot', 'Time slot', Rules.slot($('#slotTime').value, $('#slotDate').value));
+    if (gw !== 'sslcommerz') c.add('wallet', (gw === 'nagad' ? 'Nagad' : 'bKash') + ' number', Rules.wallet($('#wallet').value));
+    c.add('agree', 'Rental agreement', Rules.agree($('#agree').checked)).add('signer', 'Signature', Rules.signer($('#signer').value));
+    const map = { phone: 'contact_phone', date: 'slot_date', slot: 'slot_time', wallet: 'wallet_no', signer: 'contract_name' };
+    c.list.forEach((p) => { p.field = map[p.field] || p.field; });
+    if (!c.ok) return reportProblems('Please check your delivery and payment details', c.list, els);
+
+    const btn = $('#payBtn');
+    btn.disabled = true; btn.textContent = 'Processing payment…';
+    try {
+      const res = await api('/orders', { method: 'POST', body: {
+        items: cart.map((l) => ({ equipment_id: l.id, qty: l.qty, days: l.days })),
+        address: $('#address').value,
+        contact_phone: $('#contact').value,
+        urgent,
+        slot_date: $('#slotDate').value,
+        slot_time: $('#slotTime').value,
+        agree: $('#agree').checked,
+        contract_name: $('#signer').value,
+        gateway: gw,
+        wallet_no: gw === 'sslcommerz' ? '' : $('#wallet').value,
+      } });
+      saveCart([]);
+      location.href = 'order.html?id=' + res.id + '&new=1';
+    } catch (err) {
+      reportApiError('Your order could not be placed', err, els, 'Check the details above and try again.');
+      summary();
+    }
+  }
+
+  if (requireLogin()) init();   // start AFTER everything above is defined
+</script>
+</body>
+</html>

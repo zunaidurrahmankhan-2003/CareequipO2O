@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create account – CareEquip O2O</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page">
+  <div class="container auth-wrap">
+    <div class="card card-pad">
+      <h1 style="font-size:1.8rem">Create your account</h1>
+      <p class="muted">It takes less than a minute.</p>
+      <form id="form" novalidate>
+        <div class="field"><label for="name">Full name</label><input id="name" autocomplete="name" placeholder="Rahi Khan" required><small>Letters only, no numbers</small></div>
+        <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="name@example.com" required></div>
+        <div class="field"><label for="phone">Mobile number</label><input id="phone" inputmode="tel" placeholder="01712345678" autocomplete="tel" required><small>11 digits, starting with 013 to 019</small></div>
+        <div class="field"><label for="address">Delivery address (optional)</label><textarea id="address" style="min-height:70px" placeholder="House 12, Road 5, Dhanmondi, Dhaka"></textarea><small>House or flat, road and area</small></div>
+        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" required><small>At least 6 characters, with a letter and a number</small></div>
+        <div class="field"><label for="confirm">Confirm password</label><input id="confirm" type="password" autocomplete="new-password" required></div>
+        <div class="pw-show"><input type="checkbox" id="showPw"><label for="showPw">Show passwords</label></div>
+        <button class="btn btn-block btn-lg" type="submit">Create account</button>
+      </form>
+      <p class="center muted" style="margin:16px 0 0">Already registered? <a href="login.html" id="loginLink">Log in</a></p>
+    </div>
+  </div>
+</main>
+<script src="js/rules.js"></script>
+<script src="js/app.js"></script>
+<script>
+  renderLayout('');
+  const next = new URLSearchParams(location.search).get('next');
+  if (next) $('#loginLink').href = 'login.html?next=' + encodeURIComponent(next);
+  const els = { name: $('#name'), email: $('#email'), phone: $('#phone'), address: $('#address'), password: $('#password'), confirm: $('#confirm') };
+  bindShowPassword($('#showPw'), els.password, els.confirm);
+
+  $('#form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    // 1) check every field BEFORE contacting the server; all problems are shown together in one popup
+    const c = Rules.checker()
+      .add('name', 'Full name', Rules.name(els.name.value))
+      .add('email', 'Email', Rules.email(els.email.value))
+      .add('phone', 'Mobile number', Rules.phone(els.phone.value))
+      .add('address', 'Delivery address', Rules.address(els.address.value, false))
+      .add('password', 'Password', Rules.password(els.password.value))
+      .add('confirm', 'Confirm password', Rules.password(els.password.value) ? '' : Rules.confirm(els.password.value, els.confirm.value));
+    if (!c.ok) return reportProblems('Please check your sign-up details', c.list, els);
+    // 2) the server checks again (and refuses an email that is already registered)
+    try {
+      const r = await api('/auth/register', { method: 'POST', body: { name: els.name.value, email: els.email.value, phone: els.phone.value, address: els.address.value, password: els.password.value } });
+      setSession(r.token, r.user);
+      location.href = next && /^[a-z]+\.html(\?.*)?$/i.test(next) ? next : 'index.html';
+    } catch (err) { reportApiError('Could not create your account', err, els); }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareEquip O2O – Rent clean medical equipment at home</title>
+<meta name="description" content="Hyperlocal home-care medical equipment rental with QR sterilization passports and 45-minute urgent dispatch.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+
+  <!-- ===== HERO (contains the FLOATING CARDS) ===== -->
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <span class="eyebrow">🇧🇩 Hyperlocal home-care rentals · Dhaka</span>
+        <h1>Clean, certified medical equipment at your door <em>in 45 minutes</em>.</h1>
+        <p class="lead">Oxygen concentrators, hospital beds, CPAP units and more. Every device carries a QR sterilization passport, and your deposit is only <em>held</em>, never handed over in cash.</p>
+        <form class="hero-search" id="heroSearch" role="search">
+          <input type="search" id="heroQ" placeholder="Search e.g. oxygen concentrator, wheelchair…" aria-label="Search equipment">
+          <button class="btn" type="submit">Search</button>
+        </form>
+        <div class="hero-ctas">
+          <a class="btn btn-coral btn-lg" href="catalog.html?sterilized=1&available=1&sort=nearest">⚡ Urgent: nearest ready units</a>
+          <a class="btn btn-light btn-lg" href="catalog.html">Browse all equipment</a>
+        </div>
+        <div class="hero-trust"><span>✓ QR sterilization passport</span><span>✓ Pre-authorized deposits</span><span>✓ Live courier tracking</span></div>
+      </div>
+
+      <div class="hero-visual" aria-hidden="true">
+        <div class="hero-orb"><span>🫁</span></div>
+        <div class="float-card fc-1"><div class="fc-icon">✅</div><div>QR Passport verified<small>Sterilized today, 9:10 AM</small></div></div>
+        <div class="float-card fc-2 d2"><div class="fc-icon">🚚</div><div>Dispatch in 45 min<small>From your nearest hub</small></div></div>
+        <div class="float-card fc-3 d3"><div class="fc-icon">🔒</div><div>৳15,000 deposit held<small>Not charged · bKash / Nagad</small></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== SURVEY-BACKED STATS ===== -->
+  <div class="container">
+    <div class="stat-strip">
+      <div class="stat reveal"><b>88.2%</b><span>fear unsterilized equipment, so every device gets a QR passport</span></div>
+      <div class="stat reveal"><b>91.1%</b><span>need urgent dispatch, so our micro-hubs target 45 minutes</span></div>
+      <div class="stat reveal"><b>82.4%</b><span>want live courier tracking, built into every order</span></div>
+      <div class="stat reveal"><b>73.5%</b><span>dislike cash deposits, so we use mobile-wallet holds</span></div>
+    </div>
+    <p class="stat-note">Source: CareEquip user research, 68 caregivers and healthcare professionals.</p>
+  </div>
+
+  <!-- ===== CATEGORIES (filled from the database by the script below) ===== -->
+  <section class="section" id="categories">
+    <div class="container">
+      <div class="section-head reveal">
+        <h2>Shop by category</h2>
+        <p>Everything a patient needs at home, from breathing support to mobility.</p>
+      </div>
+      <div class="cat-grid" id="catGrid"><p class="muted center">Loading categories…</p></div>
+    </div>
+  </section>
+
+  <!-- ===== FEATURED EQUIPMENT ===== -->
+  <section class="section alt">
+    <div class="container">
+      <div class="section-head reveal">
+        <h2>Top-rated, ready to rent</h2>
+        <p>Highest-rated devices with a valid sterilization passport right now.</p>
+      </div>
+      <div class="grid-products" id="featured"></div>
+      <p class="center" style="margin-top:28px"><a class="btn btn-outline" href="catalog.html">View all equipment →</a></p>
+    </div>
+  </section>
+
+  <!-- ===== HOW IT WORKS ===== -->
+  <section class="section">
+    <div class="container">
+      <div class="section-head reveal"><h2>How it works</h2><p>From search to doorstep in four simple steps.</p></div>
+      <div class="steps">
+        <div class="step reveal"><div class="s-icon">🔎</div><h3>Find &amp; filter</h3><p>Search by name, price, or distance to the nearest hub. Filter to sterilized, in-stock units only.</p></div>
+        <div class="step reveal"><div class="s-icon">📅</div><h3>Book a slot</h3><p>Pick rental days and a delivery slot, or choose urgent dispatch. Stock is locked for you instantly.</p></div>
+        <div class="step reveal"><div class="s-icon">💳</div><h3>Pay &amp; sign</h3><p>Pay the rental fee, and the deposit is only held by your wallet. Sign the digital agreement.</p></div>
+        <div class="step reveal"><div class="s-icon">🚚</div><h3>Track &amp; scan</h3><p>Follow your courier live and scan the QR passport on the device to see its cleaning record.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== WHY US ===== -->
+  <section class="section alt">
+    <div class="container">
+      <div class="section-head reveal"><h2>Built for trust</h2><p>The three worries caregivers told us about, solved.</p></div>
+      <div class="features">
+        <div class="feature reveal"><div class="f-icon">🧼</div><h3>QR Sterilization Passport</h3><p>Technicians log the cleaning agent and date. The device can only be rented while its passport is valid, and you can scan it to check.</p></div>
+        <div class="feature reveal"><div class="f-icon">🔒</div><h3>Deposit holds, not cash</h3><p>Security deposits are pre-authorized on bKash, Nagad or card and released after return. No cash handed to couriers.</p></div>
+        <div class="feature reveal"><div class="f-icon">📍</div><h3>Live dispatch tracking</h3><p>Watch your courier travel from the hub to your door with a live ETA, ideal for emergency discharges.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== URGENT CTA ===== -->
+  <section class="section">
+    <div class="container">
+      <div class="cta-band reveal">
+        <div><h2>Discharged tonight? Don’t wait.</h2><p>Choose <b>urgent dispatch</b> at checkout and a courier leaves the nearest hub straight away.</p></div>
+        <a class="btn btn-light btn-lg" href="catalog.html?sterilized=1&available=1&sort=nearest">Find nearest equipment</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="js/app.js"></script>
+<script>
+  renderLayout('home');
+
+  // Hero search -> catalog page with ?q=
+  $('#heroSearch').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = $('#heroQ').value.trim();
+    location.href = 'catalog.html' + (q ? '?q=' + encodeURIComponent(q) : '');
+  });
+
+  // CATEGORY CARDS: fetched from /api/categories and drawn here. Each links to catalog.html?category=<slug>.
+  async function loadCategories() {
+    try {
+      const cats = await api('/categories');
+      $('#catGrid').innerHTML = cats.map((c) => `
+        <a class="cat-card reveal" href="catalog.html?category=${esc(c.slug)}">
+          <div class="cat-icon">${c.image ? `<img src="${esc(c.image)}" alt="">` : esc(c.icon)}</div>
+          <div><h3>${esc(c.name)}</h3><p>${esc(c.description)}</p><span class="count">${c.item_count} item${c.item_count === 1 ? '' : 's'} →</span></div>
+        </a>`).join('');
+      initReveal();
+    } catch (e) { showError($('#catGrid'), e.message); }
+  }
+
+  // FEATURED: 4 best-rated, sterilized and in-stock units
+  async function loadFeatured() {
+    try {
+      const items = await api('/equipment?sterilized=1&available=1&sort=rating&limit=4');
+      $('#featured').innerHTML = items.map(productCard).join('');
+      initReveal();
+    } catch (e) { showError($('#featured'), e.message); }
+  }
+
+  loadCategories();
+  loadFeatured();
+  initReveal();
+</script>
+</body>
+</html>
